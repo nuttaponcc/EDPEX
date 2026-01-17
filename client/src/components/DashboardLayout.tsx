@@ -21,15 +21,20 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, GraduationCap, FlaskConical, Building2, BarChart3, Upload, Settings } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 
 const menuItems = [
-  { icon: LayoutDashboard, label: "Page 1", path: "/" },
-  { icon: Users, label: "Page 2", path: "/some-path" },
+  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
+  { icon: GraduationCap, label: "ผลิตบัณฑิต", path: "/graduate" },
+  { icon: FlaskConical, label: "วิจัยและบริการวิชาการ", path: "/research" },
+  { icon: Building2, label: "บริหารจัดการ", path: "/admin-indicators" },
+  { icon: BarChart3, label: "รายงาน", path: "/reports" },
+  { icon: Upload, label: "นำเข้าข้อมูล", path: "/import" },
+  { icon: Users, label: "จัดการผู้ใช้", path: "/users", adminOnly: true },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -62,10 +67,10 @@ export default function DashboardLayout({
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
           <div className="flex flex-col items-center gap-6">
             <h1 className="text-2xl font-semibold tracking-tight text-center">
-              Sign in to continue
+              เข้าสู่ระบบ
             </h1>
             <p className="text-sm text-muted-foreground text-center max-w-sm">
-              Access to this dashboard requires authentication. Continue to launch the login flow.
+              กรุณาเข้าสู่ระบบเพื่อใช้งานระบบตัวชี้วัด กพร.
             </p>
           </div>
           <Button
@@ -75,7 +80,7 @@ export default function DashboardLayout({
             size="lg"
             className="w-full shadow-lg hover:shadow-xl transition-all"
           >
-            Sign in
+            เข้าสู่ระบบ
           </Button>
         </div>
       </div>
@@ -113,6 +118,7 @@ function DashboardLayoutContent({
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
+  const filteredMenuItems = menuItems.filter(item => !item.adminOnly || user?.role === 'admin');
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -171,7 +177,7 @@ function DashboardLayoutContent({
               {!isCollapsed ? (
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="font-semibold tracking-tight truncate">
-                    Navigation
+                    ระบบตัวชี้วัด กพร.
                   </span>
                 </div>
               ) : null}
@@ -180,7 +186,7 @@ function DashboardLayoutContent({
 
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
-              {menuItems.map(item => {
+              {filteredMenuItems.map(item => {
                 const isActive = location === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
@@ -226,7 +232,7 @@ function DashboardLayoutContent({
                   className="cursor-pointer text-destructive focus:text-destructive"
                 >
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span>Sign out</span>
+                  <span>ออกจากระบบ</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
