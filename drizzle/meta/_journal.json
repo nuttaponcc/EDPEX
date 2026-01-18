@@ -15,6 +15,13 @@
       "when": 1768672349652,
       "tag": "0001_fast_black_tarantula",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1768700082508,
+      "tag": "0002_wild_doctor_spectrum",
+      "breakpoints": true
     }
   ]
 }
