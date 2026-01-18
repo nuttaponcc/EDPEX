@@ -350,6 +350,387 @@ export const appRouter = router({
         return { count };
       }),
   }),
+
+  // =====================================================
+  // EdPEx Enhancement Routes
+  // =====================================================
+
+  // EdPEx Categories
+  edpexCategories: router({
+    list: publicProcedure.query(async () => {
+      return db.getAllEdpexCategories();
+    }),
+    getById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEdpexCategoryById(input.id);
+      }),
+    init: protectedProcedure.mutation(async () => {
+      await db.initDefaultEdpexCategories();
+      await db.initDefaultEdpexItems();
+      return { success: true };
+    }),
+  }),
+
+  // EdPEx Items
+  edpexItems: router({
+    list: publicProcedure.query(async () => {
+      return db.getAllEdpexItems();
+    }),
+    listByCategory: publicProcedure
+      .input(z.object({ categoryId: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEdpexItemsByCategoryId(input.categoryId);
+      }),
+    create: adminProcedure
+      .input(z.object({
+        edpexCategoryId: z.number(),
+        itemCode: z.string(),
+        nameTh: z.string(),
+        nameEn: z.string().optional(),
+        description: z.string().optional(),
+        maxScore: z.number(),
+        sortOrder: z.number().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const id = await db.createEdpexItem(input);
+        return { id };
+      }),
+  }),
+
+  // Organizational Profile
+  organizationalProfile: router({
+    get: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getOrganizationalProfile(input.fiscalYear);
+      }),
+    upsert: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        section: z.enum(["P1", "P2"]),
+        subsection: z.string(),
+        title: z.string(),
+        content: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.upsertOrganizationalProfile({ ...input, updatedBy: ctx.user.id });
+        return { id };
+      }),
+    init: protectedProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.initDefaultOrganizationalProfile(input.fiscalYear);
+        return { success: true };
+      }),
+  }),
+
+  // Self Assessment
+  selfAssessment: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getSelfAssessmentsByYear(input.fiscalYear);
+      }),
+    getByItemAndYear: publicProcedure
+      .input(z.object({ edpexItemId: z.number(), fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getSelfAssessmentByItemAndYear(input.edpexItemId, input.fiscalYear);
+      }),
+    upsert: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        edpexItemId: z.number(),
+        approachScore: z.number().optional(),
+        deploymentScore: z.number().optional(),
+        learningScore: z.number().optional(),
+        integrationScore: z.number().optional(),
+        levelScore: z.number().optional(),
+        trendScore: z.number().optional(),
+        comparisonScore: z.number().optional(),
+        integrationResultScore: z.number().optional(),
+        strengthDescription: z.string().optional(),
+        ofiDescription: z.string().optional(),
+        status: z.enum(["draft", "submitted", "reviewed", "approved"]).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.upsertSelfAssessment({ ...input, assessedBy: ctx.user.id });
+        return { id };
+      }),
+  }),
+
+  // Evidence Management
+  evidence: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEvidencesByYear(input.fiscalYear);
+      }),
+    listByCategory: publicProcedure
+      .input(z.object({ edpexCategoryId: z.number(), fiscalYear: z.number().optional() }))
+      .query(async ({ input }) => {
+        return db.getEvidencesByCategory(input.edpexCategoryId, input.fiscalYear);
+      }),
+    create: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        edpexCategoryId: z.number().optional(),
+        edpexItemId: z.number().optional(),
+        indicatorId: z.number().optional(),
+        selfAssessmentId: z.number().optional(),
+        title: z.string(),
+        description: z.string().optional(),
+        fileUrl: z.string().optional(),
+        fileKey: z.string().optional(),
+        fileName: z.string().optional(),
+        fileType: z.string().optional(),
+        fileSize: z.number().optional(),
+        evidenceType: z.enum(["document", "report", "image", "video", "link", "other"]).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.createEvidence({ ...input, createdBy: ctx.user.id });
+        return { id };
+      }),
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        data: z.object({
+          title: z.string().optional(),
+          description: z.string().optional(),
+          fileUrl: z.string().optional(),
+          evidenceType: z.enum(["document", "report", "image", "video", "link", "other"]).optional(),
+        }),
+      }))
+      .mutation(async ({ input }) => {
+        await db.updateEvidence(input.id, input.data);
+        return { success: true };
+      }),
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteEvidence(input.id);
+        return { success: true };
+      }),
+  }),
+
+  // Action Plans / OFI
+  actionPlan: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getActionPlansByYear(input.fiscalYear);
+      }),
+    getById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return db.getActionPlanById(input.id);
+      }),
+    create: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        edpexCategoryId: z.number().optional(),
+        edpexItemId: z.number().optional(),
+        selfAssessmentId: z.number().optional(),
+        title: z.string(),
+        description: z.string().optional(),
+        ofiSource: z.string().optional(),
+        actionRequired: z.string().optional(),
+        responsiblePerson: z.string().optional(),
+        responsibleUnit: z.string().optional(),
+        startDate: z.string().optional(),
+        dueDate: z.string().optional(),
+        priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.createActionPlan({
+          ...input,
+          startDate: input.startDate ? new Date(input.startDate) : undefined,
+          dueDate: input.dueDate ? new Date(input.dueDate) : undefined,
+          createdBy: ctx.user.id,
+        });
+        return { id };
+      }),
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        data: z.object({
+          title: z.string().optional(),
+          description: z.string().optional(),
+          actionRequired: z.string().optional(),
+          responsiblePerson: z.string().optional(),
+          responsibleUnit: z.string().optional(),
+          dueDate: z.string().optional(),
+          progress: z.number().optional(),
+          status: z.enum(["planned", "in_progress", "completed", "delayed", "cancelled"]).optional(),
+          priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+          outcome: z.string().optional(),
+        }),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await db.updateActionPlan(input.id, {
+          ...input.data,
+          dueDate: input.data.dueDate ? new Date(input.data.dueDate) : undefined,
+          updatedBy: ctx.user.id,
+        });
+        return { success: true };
+      }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteActionPlan(input.id);
+        return { success: true };
+      }),
+    addUpdate: protectedProcedure
+      .input(z.object({
+        actionPlanId: z.number(),
+        progressBefore: z.number().optional(),
+        progressAfter: z.number().optional(),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.createActionPlanUpdate({ ...input, createdBy: ctx.user.id });
+        return { id };
+      }),
+    getUpdates: publicProcedure
+      .input(z.object({ actionPlanId: z.number() }))
+      .query(async ({ input }) => {
+        return db.getActionPlanUpdates(input.actionPlanId);
+      }),
+  }),
+
+  // Benchmarking
+  benchmarking: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getBenchmarkingByYear(input.fiscalYear);
+      }),
+    listByIndicator: publicProcedure
+      .input(z.object({ indicatorId: z.number() }))
+      .query(async ({ input }) => {
+        return db.getBenchmarkingByIndicator(input.indicatorId);
+      }),
+    create: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        indicatorId: z.number().optional(),
+        edpexItemId: z.number().optional(),
+        institutionName: z.string(),
+        institutionType: z.enum(["internal", "national", "international", "best_practice"]).optional(),
+        value: z.string().optional(),
+        valueText: z.string().optional(),
+        sourceDescription: z.string().optional(),
+        sourceUrl: z.string().optional(),
+        dataYear: z.number().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.createBenchmarking({ ...input, createdBy: ctx.user.id });
+        return { id };
+      }),
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        data: z.object({
+          institutionName: z.string().optional(),
+          institutionType: z.enum(["internal", "national", "international", "best_practice"]).optional(),
+          value: z.string().optional(),
+          valueText: z.string().optional(),
+          sourceDescription: z.string().optional(),
+          sourceUrl: z.string().optional(),
+        }),
+      }))
+      .mutation(async ({ input }) => {
+        await db.updateBenchmarking(input.id, input.data);
+        return { success: true };
+      }),
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteBenchmarking(input.id);
+        return { success: true };
+      }),
+  }),
+
+  // EdPEx Scoring
+  edpexScoring: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEdpexScoringByYear(input.fiscalYear);
+      }),
+    getTotalScore: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEdpexTotalScore(input.fiscalYear);
+      }),
+    calculate: protectedProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .mutation(async ({ input }) => {
+        return db.calculateEdpexScores(input.fiscalYear);
+      }),
+  }),
+
+  // Gap Analysis
+  gapAnalysis: router({
+    listByYear: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getGapAnalysisByYear(input.fiscalYear);
+      }),
+    create: protectedProcedure
+      .input(z.object({
+        fiscalYear: z.number(),
+        edpexCategoryId: z.number().optional(),
+        edpexItemId: z.number().optional(),
+        indicatorId: z.number().optional(),
+        currentScore: z.string().optional(),
+        targetScore: z.string().optional(),
+        gapScore: z.string().optional(),
+        gapPercentage: z.string().optional(),
+        analysisDescription: z.string().optional(),
+        rootCause: z.string().optional(),
+        recommendedActions: z.string().optional(),
+        priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const id = await db.createGapAnalysis({ ...input, analyzedBy: ctx.user.id });
+        return { id };
+      }),
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        data: z.object({
+          analysisDescription: z.string().optional(),
+          rootCause: z.string().optional(),
+          recommendedActions: z.string().optional(),
+          priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+        }),
+      }))
+      .mutation(async ({ input }) => {
+        await db.updateGapAnalysis(input.id, input.data);
+        return { success: true };
+      }),
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await db.deleteGapAnalysis(input.id);
+        return { success: true };
+      }),
+    generate: protectedProcedure
+      .input(z.object({ fiscalYear: z.number(), targetScore: z.number().optional() }))
+      .mutation(async ({ input }) => {
+        return db.generateGapAnalysis(input.fiscalYear, input.targetScore);
+      }),
+  }),
+
+  // EdPEx Dashboard
+  edpexDashboard: router({
+    stats: publicProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .query(async ({ input }) => {
+        return db.getEdpexDashboardStats(input.fiscalYear);
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
-import { LayoutDashboard, LogOut, PanelLeft, Users, GraduationCap, FlaskConical, Building2, BarChart3, Upload, Settings } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, GraduationCap, FlaskConical, Building2, BarChart3, Upload, Settings, Award, FileText, Lightbulb, Target, Calculator, ChevronDown, Building } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -35,6 +35,17 @@ const menuItems = [
   { icon: BarChart3, label: "รายงาน", path: "/reports" },
   { icon: Upload, label: "นำเข้าข้อมูล", path: "/import" },
   { icon: Users, label: "จัดการผู้ใช้", path: "/users", adminOnly: true },
+];
+
+const edpexMenuItems = [
+  { icon: Award, label: "EdPEx Dashboard", path: "/edpex" },
+  { icon: Building, label: "โครงร่างองค์กร", path: "/edpex/profile" },
+  { icon: Target, label: "Self-Assessment", path: "/edpex/assessment" },
+  { icon: FileText, label: "จัดการหลักฐาน", path: "/edpex/evidence" },
+  { icon: Lightbulb, label: "แผนปฏิบัติการ (OFI)", path: "/edpex/action-plans" },
+  { icon: BarChart3, label: "Benchmarking", path: "/edpex/benchmarking" },
+  { icon: Target, label: "Gap Analysis", path: "/edpex/gap-analysis" },
+  { icon: Calculator, label: "คะแนน EdPEx", path: "/edpex/scoring" },
 ];
 
 const SIDEBAR_WIDTH_KEY = "sidebar-width";
@@ -117,8 +128,9 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = menuItems.find(item => item.path === location);
+  const activeMenuItem = menuItems.find(item => item.path === location) || edpexMenuItems.find(item => item.path === location);
   const filteredMenuItems = menuItems.filter(item => !item.adminOnly || user?.role === 'admin');
+  const [edpexExpanded, setEdpexExpanded] = useState(location.startsWith('/edpex'));
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -195,6 +207,37 @@ function DashboardLayoutContent({
                       onClick={() => setLocation(item.path)}
                       tooltip={item.label}
                       className={`h-10 transition-all font-normal`}
+                    >
+                      <item.icon
+                        className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                      />
+                      <span>{item.label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+              
+              {/* EdPEx Section */}
+              <div className="mt-4 mb-2">
+                <SidebarMenuButton
+                  onClick={() => setEdpexExpanded(!edpexExpanded)}
+                  className="h-10 transition-all font-medium text-primary"
+                >
+                  <Award className="h-4 w-4" />
+                  <span>EdPEx</span>
+                  <ChevronDown className={`h-4 w-4 ml-auto transition-transform ${edpexExpanded ? 'rotate-180' : ''}`} />
+                </SidebarMenuButton>
+              </div>
+              
+              {edpexExpanded && edpexMenuItems.map(item => {
+                const isActive = location === item.path;
+                return (
+                  <SidebarMenuItem key={item.path}>
+                    <SidebarMenuButton
+                      isActive={isActive}
+                      onClick={() => setLocation(item.path)}
+                      tooltip={item.label}
+                      className={`h-10 transition-all font-normal pl-6`}
                     >
                       <item.icon
                         className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}

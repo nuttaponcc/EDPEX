@@ -116,7 +116,9 @@ describe("KPI System - Admin Procedures", () => {
     const ctx = createAuthContext("admin");
     const caller = appRouter.createCaller(ctx);
     
-    const result = await caller.fiscalYears.create({ year: 2570 });
+    // Use a unique year based on timestamp to avoid duplicate key errors
+    const uniqueYear = 3000 + Math.floor(Math.random() * 1000);
+    const result = await caller.fiscalYears.create({ year: uniqueYear });
     expect(result.id).toBeDefined();
   });
 });
