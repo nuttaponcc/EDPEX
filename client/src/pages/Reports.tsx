@@ -5,19 +5,20 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
-import { FileSpreadsheet, FileText, Download, BarChart3, CheckCircle2, XCircle, TrendingUp, Printer } from "lucide-react";
+import { FileSpreadsheet, FileText, BarChart3, CheckCircle2, XCircle, TrendingUp, Printer, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, PieChart, Pie, Cell, LineChart, Line } from "recharts";
 
 const COLORS = ['#22c55e', '#ef4444', '#f59e0b', '#6b7280'];
 
 export default function Reports() {
   const { user, loading: authLoading, isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
-  const [selectedYear, setSelectedYear] = useState<string>("2567");
+  const [selectedYear, setSelectedYear] = useState<string>("2568");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data: fiscalYears } = trpc.fiscalYears.list.useQuery();
   const { data: categories } = trpc.categories.list.useQuery();
@@ -27,6 +28,8 @@ export default function Reports() {
   const { data: trendData } = trpc.dashboard.trend.useQuery(
     selectedCategory !== "all" ? { categoryId: parseInt(selectedCategory) } : undefined
   );
+
+  const exportMutation = trpc.excel.exportIndicators.useMutation();
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -42,12 +45,51 @@ export default function Reports() {
     );
   }
 
-  const handleExportExcel = () => {
-    toast.info("กำลังเตรียมไฟล์ Excel...", { description: "ฟีเจอร์นี้กำลังพัฒนา" });
+  const downloadFile = (base64Data: string, filename: string, mimeType: string) => {
+    const byteCharacters = atob(base64Data);
+    const byteNumbers = new Array(byteCharacters.length);
+    for (let i = 0; i < byteCharacters.length; i++) {
+      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    }
+    const byteArray = new Uint8Array(byteNumbers);
+    const blob = new Blob([byteArray], { type: mimeType });
+    
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  };
+
+  const handleExportExcel = async () => {
+    setIsExporting(true);
+    try {
+      const result = await exportMutation.mutateAsync({
+        categoryId: selectedCategory !== "all" ? parseInt(selectedCategory) : undefined,
+        fiscalYear: parseInt(selectedYear),
+      });
+      
+      downloadFile(
+        result.data, 
+        result.filename, 
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      toast.success("ดาวน์โหลดไฟล์ Excel สำเร็จ");
+    } catch (error) {
+      toast.error("ไม่สามารถสร้างไฟล์ Excel ได้");
+      console.error(error);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleExportPDF = () => {
-    toast.info("กำลังเตรียมไฟล์ PDF...", { description: "ฟีเจอร์นี้กำลังพัฒนา" });
+    // Use browser print to PDF functionality
+    toast.info("กรุณาใช้ปุ่มพิมพ์และเลือก 'Save as PDF'");
+    window.print();
   };
 
   const handlePrint = () => {
@@ -72,9 +114,9 @@ export default function Reports() {
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
+      <div className="space-y-6 print:space-y-4">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 print:hidden">
           <div className="flex items-center gap-3">
             <div className="h-12 w-12 rounded-lg bg-purple-100 flex items-center justify-center">
               <BarChart3 className="h-6 w-6 text-purple-600" />
@@ -90,7 +132,8 @@ export default function Reports() {
                 <SelectValue placeholder="ปีงบประมาณ" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">ทุกปี</SelectItem>
+                <SelectItem value="2567">ปี 2567</SelectItem>
+                <SelectItem value="2568">ปี 2568</SelectItem>
                 {fiscalYears?.map((fy) => (
                   <SelectItem key={fy.id} value={fy.year.toString()}>
                     ปี {fy.year}
@@ -98,8 +141,12 @@ export default function Reports() {
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" onClick={handleExportExcel}>
-              <FileSpreadsheet className="h-4 w-4 mr-2" />
+            <Button variant="outline" onClick={handleExportExcel} disabled={isExporting}>
+              {isExporting ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-4 w-4 mr-2" />
+              )}
               Excel
             </Button>
             <Button variant="outline" onClick={handleExportPDF}>
@@ -113,11 +160,17 @@ export default function Reports() {
           </div>
         </div>
 
+        {/* Print Header */}
+        <div className="hidden print:block text-center mb-6">
+          <h1 className="text-2xl font-bold">รายงานตัวชี้วัด กพร. คณะเภสัชศาสตร์</h1>
+          <p className="text-muted-foreground">ปีงบประมาณ {selectedYear}</p>
+        </div>
+
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 print:grid-cols-4">
           <Card className="stat-card">
             <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
+              <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center print:hidden">
                 <BarChart3 className="h-6 w-6 text-primary" />
               </div>
               <div>
@@ -128,7 +181,7 @@ export default function Reports() {
           </Card>
           <Card className="stat-card">
             <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-lg bg-green-100 flex items-center justify-center">
+              <div className="h-12 w-12 rounded-lg bg-green-100 flex items-center justify-center print:hidden">
                 <CheckCircle2 className="h-6 w-6 text-green-600" />
               </div>
               <div>
@@ -139,7 +192,7 @@ export default function Reports() {
           </Card>
           <Card className="stat-card">
             <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-lg bg-red-100 flex items-center justify-center">
+              <div className="h-12 w-12 rounded-lg bg-red-100 flex items-center justify-center print:hidden">
                 <XCircle className="h-6 w-6 text-red-600" />
               </div>
               <div>
@@ -150,7 +203,7 @@ export default function Reports() {
           </Card>
           <Card className="stat-card">
             <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center">
+              <div className="h-12 w-12 rounded-lg bg-blue-100 flex items-center justify-center print:hidden">
                 <TrendingUp className="h-6 w-6 text-blue-600" />
               </div>
               <div>
@@ -162,7 +215,7 @@ export default function Reports() {
         </div>
 
         <Tabs defaultValue="comparison" className="space-y-4">
-          <TabsList>
+          <TabsList className="print:hidden">
             <TabsTrigger value="comparison">เปรียบเทียบตามด้าน</TabsTrigger>
             <TabsTrigger value="trend">แนวโน้มรายปี</TabsTrigger>
             <TabsTrigger value="detail">รายละเอียด</TabsTrigger>
@@ -170,7 +223,7 @@ export default function Reports() {
 
           {/* Comparison Tab */}
           <TabsContent value="comparison" className="space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 print:grid-cols-2">
               {/* Bar Chart */}
               <Card>
                 <CardHeader>
@@ -178,7 +231,7 @@ export default function Reports() {
                   <CardDescription>จำนวนตัวชี้วัดตามสถานะในแต่ละด้าน</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="h-[350px]">
+                  <div className="h-[350px] print:h-[250px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={categoryComparisonData} layout="vertical">
                         <CartesianGrid strokeDasharray="3 3" />
@@ -199,10 +252,10 @@ export default function Reports() {
               <Card>
                 <CardHeader>
                   <CardTitle>สัดส่วนการบรรลุเป้าหมาย</CardTitle>
-                  <CardDescription>ภาพรวมทุกด้าน ปีงบประมาณ {selectedYear === "all" ? "ทั้งหมด" : selectedYear}</CardDescription>
+                  <CardDescription>ภาพรวมทุกด้าน ปีงบประมาณ {selectedYear}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="h-[350px]">
+                  <div className="h-[350px] print:h-[250px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -254,7 +307,7 @@ export default function Reports() {
                         <td className="text-center text-amber-600">{cat.pending}</td>
                         <td className="text-center">
                           <div className="flex items-center justify-center gap-2">
-                            <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
+                            <div className="w-16 h-2 bg-muted rounded-full overflow-hidden print:hidden">
                               <div 
                                 className="h-full bg-primary rounded-full" 
                                 style={{ width: `${cat.achievementRate}%` }}
@@ -265,16 +318,6 @@ export default function Reports() {
                         </td>
                       </tr>
                     ))}
-                    <tr className="bg-muted/50 font-semibold">
-                      <td>รวมทั้งหมด</td>
-                      <td className="text-center">{stats?.totalIndicators || 0}</td>
-                      <td className="text-center text-green-600">{stats?.totalAchieved || 0}</td>
-                      <td className="text-center text-red-600">{stats?.totalNotAchieved || 0}</td>
-                      <td className="text-center text-amber-600">
-                        {(stats?.totalIndicators || 0) - (stats?.totalAchieved || 0) - (stats?.totalNotAchieved || 0)}
-                      </td>
-                      <td className="text-center">{stats?.overallRate || 0}%</td>
-                    </tr>
                   </tbody>
                 </table>
               </CardContent>
@@ -287,11 +330,11 @@ export default function Reports() {
               <CardHeader>
                 <div className="flex justify-between items-center">
                   <div>
-                    <CardTitle>แนวโน้มผลการดำเนินงานรายปี</CardTitle>
-                    <CardDescription>อัตราความสำเร็จตามปีงบประมาณ</CardDescription>
+                    <CardTitle>แนวโน้มอัตราความสำเร็จรายปี</CardTitle>
+                    <CardDescription>เปรียบเทียบผลการดำเนินงานตามปีงบประมาณ</CardDescription>
                   </div>
                   <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                    <SelectTrigger className="w-[200px]">
+                    <SelectTrigger className="w-[200px] print:hidden">
                       <SelectValue placeholder="เลือกด้าน" />
                     </SelectTrigger>
                     <SelectContent>
@@ -308,49 +351,31 @@ export default function Reports() {
               <CardContent>
                 <div className="h-[400px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={trendData || []}>
+                    <LineChart data={trendData || []}>
                       <CartesianGrid strokeDasharray="3 3" />
                       <XAxis dataKey="year" />
-                      <YAxis />
-                      <Tooltip labelFormatter={(label) => `ปีงบประมาณ ${label}`} />
+                      <YAxis domain={[0, 100]} />
+                      <Tooltip />
                       <Legend />
-                      <Bar dataKey="achieved" name="บรรลุ" fill="#22c55e" />
-                      <Bar dataKey="notAchieved" name="ไม่บรรลุ" fill="#ef4444" />
-                      <Bar dataKey="pending" name="รอดำเนินการ" fill="#f59e0b" />
-                    </BarChart>
+                      <Line 
+                        type="monotone" 
+                        dataKey="achievementRate" 
+                        name="อัตราความสำเร็จ (%)" 
+                        stroke="#2563eb" 
+                        strokeWidth={2}
+                        dot={{ fill: '#2563eb' }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="achieved" 
+                        name="จำนวนบรรลุ" 
+                        stroke="#22c55e" 
+                        strokeWidth={2}
+                        dot={{ fill: '#22c55e' }}
+                      />
+                    </LineChart>
                   </ResponsiveContainer>
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* Trend Table */}
-            <Card>
-              <CardHeader>
-                <CardTitle>ข้อมูลรายปี</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>ปีงบประมาณ</th>
-                      <th className="text-center">บรรลุ</th>
-                      <th className="text-center">ไม่บรรลุ</th>
-                      <th className="text-center">รอดำเนินการ</th>
-                      <th className="text-center">อัตราสำเร็จ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {trendData?.map((row) => (
-                      <tr key={row.year}>
-                        <td className="font-medium">{row.year}</td>
-                        <td className="text-center text-green-600">{row.achieved}</td>
-                        <td className="text-center text-red-600">{row.notAchieved}</td>
-                        <td className="text-center text-amber-600">{row.pending}</td>
-                        <td className="text-center font-medium">{row.achievementRate}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               </CardContent>
             </Card>
           </TabsContent>
@@ -359,12 +384,49 @@ export default function Reports() {
           <TabsContent value="detail" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>รายละเอียดตัวชี้วัดที่ไม่บรรลุเป้าหมาย</CardTitle>
-                <CardDescription>รายการตัวชี้วัดที่ต้องปรับปรุง</CardDescription>
+                <CardTitle>รายละเอียดตามด้าน</CardTitle>
+                <CardDescription>ปีงบประมาณ {selectedYear}</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="text-center py-8 text-muted-foreground">
-                  เลือกปีงบประมาณเพื่อดูรายละเอียด
+                <div className="overflow-auto">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th className="w-12">#</th>
+                        <th>ด้าน</th>
+                        <th className="text-center">ตัวชี้วัดทั้งหมด</th>
+                        <th className="text-center">บรรลุ</th>
+                        <th className="text-center">ไม่บรรลุ</th>
+                        <th className="text-center">รอดำเนินการ</th>
+                        <th className="text-center">อัตราสำเร็จ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats?.categories?.map((cat, index) => (
+                        <tr key={cat.category.id}>
+                          <td>{index + 1}</td>
+                          <td className="font-medium">{cat.category.nameTh}</td>
+                          <td className="text-center">{cat.totalIndicators}</td>
+                          <td className="text-center">
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-green-100 text-green-700">
+                              {cat.achieved}
+                            </span>
+                          </td>
+                          <td className="text-center">
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-red-100 text-red-700">
+                              {cat.notAchieved}
+                            </span>
+                          </td>
+                          <td className="text-center">
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-amber-100 text-amber-700">
+                              {cat.pending}
+                            </span>
+                          </td>
+                          <td className="text-center font-medium">{cat.achievementRate}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </CardContent>
             </Card>

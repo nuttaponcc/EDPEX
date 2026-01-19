@@ -5,6 +5,7 @@ import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import * as db from "./db";
+import * as excel from "./excel";
 
 // Admin-only procedure
 const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
@@ -730,6 +731,160 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return db.getEdpexDashboardStats(input.fiscalYear);
       }),
+  }),
+
+  // Excel Import/Export
+  excel: router({
+    // Parse Excel file and return preview data
+    parseFile: protectedProcedure
+      .input(z.object({
+        fileData: z.string(), // Base64 encoded file
+        sheetName: z.string().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        const buffer = Buffer.from(input.fileData, 'base64');
+        const sheetNames = excel.getSheetNames(buffer);
+        const data = excel.parseExcelBuffer(buffer, input.sheetName);
+        const result = excel.parseIndicatorData(data);
+        return {
+          sheetNames,
+          preview: result,
+        };
+      }),
+
+    // Import indicators from parsed data
+    importIndicators: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        fiscalYear: z.number(),
+        data: z.array(z.object({
+          code: z.string().nullable().optional(),
+          nameTh: z.string(),
+          nameEn: z.string().nullable().optional(),
+          numeratorLabel: z.string().nullable().optional(),
+          denominatorLabel: z.string().nullable().optional(),
+          unit: z.string().nullable().optional(),
+          targetValue: z.string().nullable().optional(),
+          actualValue: z.string().nullable().optional(),
+          responsibleUnit: z.string().nullable().optional(),
+        })),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        let success = 0;
+        let failed = 0;
+        const errors: string[] = [];
+
+        for (let i = 0; i < input.data.length; i++) {
+          const row = input.data[i];
+          try {
+            // Create indicator
+            const indicatorId = await db.createIndicator({
+              categoryId: input.categoryId,
+              edpexCode: row.code || undefined,
+              nameTh: row.nameTh,
+              nameEn: row.nameEn || undefined,
+              numeratorLabel: row.numeratorLabel || undefined,
+              denominatorLabel: row.denominatorLabel || undefined,
+              unit: row.unit || undefined,
+              responsibleUnit: row.responsibleUnit || undefined,
+              createdBy: ctx.user.id ?? 0,
+            });
+
+            // Create target if provided
+            if (row.targetValue && indicatorId) {
+              await db.upsertIndicatorTarget({
+                indicatorId: indicatorId as number,
+                fiscalYear: input.fiscalYear,
+                targetValue: row.targetValue,
+              });
+            }
+
+            // Create value if provided
+            if (row.actualValue && indicatorId) {
+              await db.upsertIndicatorValue({
+                indicatorId: indicatorId as number,
+                fiscalYear: input.fiscalYear,
+                actualValue: row.actualValue,
+                createdBy: ctx.user.id ?? 0,
+                updatedBy: ctx.user.id ?? 0,
+              });
+            }
+
+            success++;
+          } catch (error) {
+            failed++;
+            errors.push(`แถวที่ ${i + 2}: ${error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'}`);
+          }
+        }
+
+        return { success, failed, errors };
+      }),
+
+    // Export indicators to Excel
+    exportIndicators: protectedProcedure
+      .input(z.object({
+        categoryId: z.number().optional(),
+        fiscalYear: z.number(),
+      }))
+      .mutation(async ({ input }) => {
+        const indicators = input.categoryId
+          ? await db.getIndicatorsWithValues(input.categoryId, input.fiscalYear)
+          : await db.getAllIndicators();
+
+        const reportData = indicators.map((ind: any) => ({
+          category: ind.categoryName || '',
+          subcategory: ind.subcategoryName || '',
+          indicatorName: ind.nameTh,
+          target: ind.targetValue || '-',
+          actual: ind.actualValue || '-',
+          percentage: ind.percentage ? `${ind.percentage}%` : '-',
+          status: ind.status || 'pending',
+        }));
+
+        const buffer = excel.generateReportExcel(reportData, 'รายงานตัวชี้วัด');
+        return {
+          data: buffer.toString('base64'),
+          filename: `report_${input.fiscalYear}.xlsx`,
+        };
+      }),
+
+    // Export EdPEx scores to Excel
+    exportEdpexScores: protectedProcedure
+      .input(z.object({ fiscalYear: z.number() }))
+      .mutation(async ({ input }) => {
+        const scores = await db.getEdpexScoringByYear(input.fiscalYear);
+        const categories = await db.getAllEdpexCategories();
+        const items = await db.getAllEdpexItems();
+
+        const reportData = scores.map((score: any) => {
+          const item = items.find((i: any) => i.id === score.edpexItemId);
+          const category = categories.find((c: any) => c.id === item?.edpexCategoryId);
+          return {
+            category: category?.categoryNumber?.toString() || '',
+            categoryName: category?.nameTh || '',
+            itemCode: item?.itemCode || '',
+            itemName: item?.nameTh || '',
+            score: score.rawScore || 0,
+            maxScore: item?.maxScore || 0,
+            percentage: item?.maxScore ? ((score.rawScore || 0) / item.maxScore) * 100 : 0,
+          };
+        });
+
+        const buffer = excel.generateEdpexScoreExcel(reportData);
+        return {
+          data: buffer.toString('base64'),
+          filename: `edpex_scores_${input.fiscalYear}.xlsx`,
+        };
+      }),
+
+    // Download template
+    downloadTemplate: publicProcedure.query(() => {
+      const buffer = excel.generateIndicatorTemplate();
+      return {
+        data: buffer.toString('base64'),
+        filename: 'template_indicators.xlsx',
+      };
+    }),
   }),
 });
 
